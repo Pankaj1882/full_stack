@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Personal Finance Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f3f4f6;
+    }
+    .delete-btn {
+      transition: all 0.2s ease-in-out;
+    }
+    .delete-btn:hover {
+      transform: scale(1.1);
+      background-color: #ef4444;
+    }
+  </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4">
+
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-3xl p-8">
+    <h1 class="text-4xl font-extrabold text-center text-indigo-700 mb-8">Personal Finance Tracker</h1>
+
+    
+    <div class="bg-red-50 p-6 rounded-2xl shadow-md border border-red-200 mb-8 text-center">
+      <p class="text-xl font-medium text-gray-600">Total Expenses</p>
+      <p id="total-expenses" class="text-3xl font-bold text-red-600 mt-2">₹0</p>
+    </div>
+
+    <div class="bg-gray-50 p-6 rounded-2xl shadow-inner mb-8">
+      <h2 class="text-2xl font-semibold text-gray-800 mb-4">Add Expense</h2>
+      <form id="expense-form">
+        <input type="number" id="expense-amount" placeholder="Amount" class="w-full p-3 border rounded-lg mb-3" />
+        <input type="text" id="expense-description" placeholder="Description" class="w-full p-3 border rounded-lg mb-3" />
+        <select id="expense-category" class="w-full p-3 border rounded-lg mb-3"></select>
+        <input type="date" id="expense-date" class="w-full p-3 border rounded-lg mb-3" />
+        <button type="submit" class="w-full bg-indigo-600 text-white py-3 rounded-lg hover:bg-indigo-700 transition">
+          Add Expense
+        </button>
+      </form>
+    </div>
+
+    
+    <div class="bg-gray-50 p-6 rounded-2xl shadow-inner mb-8">
+      <h2 class="text-2xl font-semibold text-gray-800 mb-4">Spending Breakdown</h2>
+      <canvas id="expense-chart" class="w-full h-64"></canvas>
+    </div>
+
+  
+    <div class="bg-gray-50 p-6 rounded-2xl shadow-inner">
+      <h2 class="text-2xl font-semibold text-gray-800 mb-4">Expense History</h2>
+      <div id="transaction-history" class="space-y-3 max-h-72 overflow-y-auto">
+        <p class="text-gray-500 text-center">No expenses yet.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const expenseForm = document.getElementById('expense-form');
+    const expenseAmount = document.getElementById('expense-amount');
+    const expenseDescription = document.getElementById('expense-description');
+    const expenseCategory = document.getElementById('expense-category');
+    const expenseDate = document.getElementById('expense-date');
+    const totalExpensesEl = document.getElementById('total-expenses');
+    const transactionHistory = document.getElementById('transaction-history');
+    const expenseChartCanvas = document.getElementById('expense-chart');
+
+    let expenses = [];
+    const categories = ["Food", "Transport", "Health", "Shopping", "Bills", "Other"];
+
+    
+    function loadData() {
+      const storedExpenses = localStorage.getItem('expenses');
+      if (storedExpenses) expenses = JSON.parse(storedExpenses);
+    }
+
+    function saveData() {
+      localStorage.setItem('expenses', JSON.stringify(expenses));
+    }
+
+    function renderCategories() {
+      expenseCategory.innerHTML = '';
+      categories.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        expenseCategory.appendChild(opt);
+      });
+    }
+
+    function updateSummary() {
+      const total = expenses.reduce((sum, e) => sum + e.amount, 0);
+      totalExpensesEl.textContent = `₹${total.toLocaleString('en-IN')}`;
+    }
+
+    function renderHistory() {
+      transactionHistory.innerHTML = '';
+      if (expenses.length === 0) {
+        transactionHistory.innerHTML = '<p class="text-gray-500 text-center">No expenses yet.</p>';
+        return;
+      }
+
+      expenses.forEach((exp, index) => {
+        const div = document.createElement('div');
+        div.className = "flex justify-between items-center p-3 bg-white rounded-lg shadow-sm";
+        div.innerHTML = `
+          <div>
+            <p class="font-medium text-gray-800">${exp.description}</p>
+            <p class="text-sm text-gray-500">${exp.category} • ${exp.date}</p>
+          </div>
+          <div class="flex items-center space-x-3">
+            <p class="text-red-600 font-semibold">- ₹${exp.amount}</p>
+            <button class="delete-btn bg-red-500 text-white px-3 py-1 rounded-lg" data-index="${index}">🗑️</button>
+          </div>
+        `;
+        transactionHistory.appendChild(div);
+      });
+
+     
+      document.querySelectorAll('.delete-btn').forEach(btn => {
+        btn.addEventListener('click', e => {
+          const i = e.target.getAttribute('data-index');
+          expenses.splice(i, 1);
+          updateUI();
+        });
+      });
+    }
+
+    function renderChart() {
+      const ctx = expenseChartCanvas.getContext('2d');
+      ctx.clearRect(0, 0, expenseChartCanvas.width, expenseChartCanvas.height);
+      const totals = {};
+      categories.forEach(c => totals[c] = 0);
+      expenses.forEach(e => totals[e.category] += e.amount);
+
+      const barWidth = 30, gap = 15, startX = 40;
+      const startY = expenseChartCanvas.height - 30;
+      const max = Math.max(...Object.values(totals), 100);
+
+      Object.keys(totals).forEach((cat, i) => {
+        const amt = totals[cat];
+        const barH = (amt / max) * (expenseChartCanvas.height - 60);
+        const x = startX + i * (barWidth + gap);
+        const y = startY - barH;
+        ctx.fillStyle = '#6366f1';
+        ctx.fillRect(x, y, barWidth, barH);
+        ctx.fillStyle = '#374151';
+        ctx.font = '10px Inter';
+        ctx.fillText(cat, x - 10, startY + 15, 50);
+      });
+    }
+
+    expenseForm.addEventListener('submit', e => {
+      e.preventDefault();
+      const amt = parseFloat(expenseAmount.value);
+      const desc = expenseDescription.value.trim();
+      const cat = expenseCategory.value;
+      const date = expenseDate.value || new Date().toISOString().split('T')[0];
+      if (isNaN(amt) || amt <= 0 || !desc) return alert("Enter valid details!");
+      expenses.push({ amount: amt, description: desc, category: cat, date });
+      expenseAmount.value = expenseDescription.value = '';
+      expenseDate.value = '';
+      updateUI();
+    });
+
+    function updateUI() {
+      saveData();
+      renderCategories();
+      updateSummary();
+      renderHistory();
+      renderChart();
+    }
+
+    window.onload = () => {
+      loadData();
+      updateUI();
+    };
+  </script>
+</body>
+</html>
